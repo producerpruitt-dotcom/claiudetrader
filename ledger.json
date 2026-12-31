@@ -1,0 +1,9 @@
+{
+  "start": "2027-01-04",
+  "end": "2027-07-02",
+  "stake": 10000,
+  "costRate": 0.001,
+  "benchmark": "SPY",
+  "trades": [],
+  "closes": []
+}

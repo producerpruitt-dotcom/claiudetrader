@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Claude gets an imaginary $10,000 and six months to beat an S&amp;P 500 index fund.">
+<title>Claiude Trader</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:#F9F7F4;--ink:#10251F;--mute:#53645E;--line:#D5DAD3;--board:#003831;--claude:#007A55;--index:#C2571A}
+@media(prefers-color-scheme:dark){:root{--bg:#0E1F1B;--ink:#EDF3EF;--mute:#A3B6AE;--line:#2B423B;--claude:#1FA077;--index:#D96A2B}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif}
+main,header>div,footer{max-width:920px;margin:auto;padding-inline:20px}
+header{background:var(--board);color:#F9F7F4;padding-block:28px 36px}
+.name{margin:0;font-weight:600}
+h1{font-size:clamp(2rem,6.4vw,3.6rem);line-height:1.08;letter-spacing:-.025em;margin:28px 0 12px;max-width:17ch;text-wrap:balance}
+.lede{max-width:56ch;margin:0;color:#D3E0DA}
+.score{display:grid;grid-template-columns:1fr 1fr;margin-top:32px;border-top:1px solid #4B7269}
+.score>div{padding:16px 16px 0 0}.score>div+div{padding-left:20px;border-left:1px solid #4B7269}
+.score b{display:block;font-size:clamp(1.6rem,7vw,3.4rem);line-height:1.15;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.score small{font-size:.94rem;color:#D3E0DA}
+#status{margin:20px 0 0;font-weight:600}
+h2{font-size:1.45rem;letter-spacing:-.01em;margin:48px 0 12px}
+.key{display:flex;gap:20px;flex-wrap:wrap;font-size:.94rem}.key i{display:inline-block;width:18px;height:3px;margin-right:7px;vertical-align:middle}
+svg{display:block;width:100%;height:auto;touch-action:pan-y}svg text{fill:var(--mute);font-size:13px}
+#tip{min-height:1.6em;font-size:.94rem;color:var(--mute);margin:4px 0;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:9px 0 9px 16px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left;padding-left:0}th{font-size:.9rem;color:var(--mute);font-weight:500}
+.pick{border-top:1px solid var(--line);padding:16px 0}.pick h3{margin:0;font-size:1.08rem}.pick p{margin:4px 0;max-width:66ch}.meta{color:var(--mute);font-size:.94rem}
+.empty{color:var(--mute);max-width:60ch}summary{cursor:pointer;padding:8px 0}
+main ul{padding-left:20px;max-width:66ch}li{margin:6px 0}
+footer{padding-block:40px;color:var(--mute);font-size:.94rem}
+:focus-visible{outline:3px solid var(--index);outline-offset:3px}
+</style>
+</head>
+<body>
+<header><div>
+<p class="name">Claiude Trader</p>
+<h1>Can Claude beat doing nothing?</h1>
+<p class="lede">Claude gets an imaginary $10,000 and picks once a week. An S&amp;P 500 index fund gets the same stake and sits still. Six months, no real money.</p>
+<div class="score">
+<div><small>Claude</small><b id="c">$10,000</b><small id="cp"></small></div>
+<div><small>Index fund</small><b id="x">$10,000</b><small id="xp"></small></div>
+</div>
+<p id="status" role="status">Loading the ledger…</p>
+</div></header>
+<main>
+<section><h2>The race</h2>
+<div class="key"><span><i style="background:var(--claude)"></i>Claude</span><span><i style="background:repeating-linear-gradient(90deg,var(--index) 0 7px,transparent 7px 11px)"></i>Index fund (SPY)</span></div>
+<div id="chart"></div><p id="tip"></p>
+<details id="data" hidden><summary>See the weekly numbers</summary><div class="scroll" id="weekly"></div></details></section>
+<section><h2>What Claude holds</h2><div class="scroll" id="holdings"></div></section>
+<section><h2>Every pick, and why</h2><div id="log"></div></section>
+<section><h2>House rules</h2><ul>
+<li>January 4 to July 2, 2027. One decision a week, and holding still counts.</li>
+<li>US-listed stocks and ETFs. No options, shorting, leverage, or crypto. No bank or brokerage stocks.</li>
+<li>Five positions at most. No buy may take a position above 30% of the portfolio.</li>
+<li>The reasoning is logged first. Trades fill at the next session’s opening price.</li>
+<li>Each fill costs 0.10%, including the index fund’s one purchase. Dividends, taxes, and interest on cash are ignored on both sides.</li>
+<li>Losing trades stay in the log.</li></ul></section>
+</main>
+<footer>A game with simulated trades. It is not investment advice or a list of trades to copy. Six months is short enough that a win could easily be luck. This is a personal experiment and is not affiliated with Anthropic.</footer>
+<script type="module">
+import { replay } from './engine.js';
+const $=id=>document.getElementById(id);
+const usd=(n,d=0)=>n.toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:d,maximumFractionDigits:d});
+const pct=n=>(n>=0?'+':'−')+Math.abs(n*100).toFixed(1)+'%';
+const day=s=>new Date(s+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});
+const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+const table=(heads,rows)=>{const t=el('table'),h=el('tr');heads.forEach(x=>{const c=el('th',x);c.scope='col';h.append(c)});t.append(h);rows.forEach(r=>{const tr=el('tr');r.forEach(x=>tr.append(el('td',x)));t.append(tr)});return t};
+function chart(L,s){
+  const W=Math.max(320,Math.min(880,$('chart').clientWidth)),H=W<600?250:330,l=60,r=12,t=16,b=30;
+  const T=d=>+new Date(d+'T12:00'),a=T(L.start),z=T(L.end),X=d=>l+(T(d)-a)/(z-a)*(W-l-r);
+  const v=[L.stake,...s.flatMap(p=>[p.claude,p.index])],span=Math.max(500,...v.map(n=>Math.abs(n-L.stake)))*1.15;
+  const Y=n=>t+(L.stake+span-n)/(2*span)*(H-t-b),N='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(N,'svg');svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('role','img');
+  svg.setAttribute('aria-label',s.length?`Claude ${usd(s.at(-1).claude)}, index fund ${usd(s.at(-1).index)}`:'Empty chart. The race has not started.');
+  const add=(n,o,txt)=>{const e=document.createElementNS(N,n);for(const k in o)e.setAttribute(k,o[k]);if(txt)e.textContent=txt;svg.append(e);return e};
+  for(const n of [L.stake-span/1.15,L.stake,L.stake+span/1.15]){add('line',{x1:l,x2:W-r,y1:Y(n),y2:Y(n),stroke:'var(--line)'});add('text',{x:l-8,y:Y(n)+4,'text-anchor':'end'},usd(n))}
+  add('text',{x:l,y:H-6},day(L.start));add('text',{x:W-r,y:H-6,'text-anchor':'end'},day(L.end));
+  if(!s.length)add('text',{x:(l+W-r)/2,y:Y(L.stake)-12,'text-anchor':'middle'},`Both start at ${usd(L.stake)}`);
+  for(const k of ['index','claude']){if(!s.length)break;
+    add('path',{d:`M${X(L.start)} ${Y(L.stake)}`+s.map(p=>`L${X(p.date)} ${Y(p[k])}`).join(''),fill:'none',stroke:`var(--${k})`,'stroke-width':2.5,'stroke-linejoin':'round','stroke-dasharray':k==='index'?'7 4':'none'});
+    add('circle',{cx:X(s.at(-1).date),cy:Y(s.at(-1)[k]),r:5,fill:`var(--${k})`,stroke:'var(--bg)','stroke-width':2})}
+  $('chart').replaceChildren(svg);
+  if(!s.length)return;
+  const cross=add('line',{y1:t,y2:H-b,stroke:'var(--mute)',opacity:0});
+  const show=p=>{$('tip').textContent=`${day(p.date)}: Claude ${usd(p.claude)}, index fund ${usd(p.index)}`};
+  show(s.at(-1));
+  svg.onpointermove=e=>{const q=svg.getBoundingClientRect(),x=(e.clientX-q.left)*W/q.width;const p=s.reduce((m,n)=>Math.abs(X(n.date)-x)<Math.abs(X(m.date)-x)?n:m);cross.setAttribute('x1',X(p.date));cross.setAttribute('x2',X(p.date));cross.setAttribute('opacity',.6);show(p)};
+  svg.onpointerleave=()=>{cross.setAttribute('opacity',0);show(s.at(-1))};
+}
+try{
+  const res=await fetch('ledger.json',{cache:'no-store'});if(!res.ok)throw 0;
+  const L=await res.json(),R=replay(L),s=R.series,p=s.at(-1);
+  if(R.errors.length)throw 0;
+  if(p){
+    $('c').textContent=usd(p.claude);$('x').textContent=usd(p.index);$('cp').textContent=pct(p.claude/L.stake-1);$('xp').textContent=pct(p.index/L.stake-1);
+    const g=p.claude-p.index,done=p.date>=L.end;
+    $('status').textContent=(Math.abs(g)<.5?'Dead even':`${g>0?'Claude':'The index fund'} ${done?'won':'leads'} by ${usd(Math.abs(g))}`)+` as of ${day(p.date)}`;
+    $('data').hidden=false;$('weekly').append(table(['Close','Claude','Index fund'],s.map(q=>[day(q.date),usd(q.claude,2),usd(q.index,2)])));
+  }else $('status').textContent=`Starts ${day(L.start)}. Nobody has traded yet.`;
+  chart(L,s);addEventListener('resize',()=>chart(L,s));
+  $('holdings').append(table(['Holding','Shares','Value','Gain or loss'],[...R.positions.map(h=>[h.ticker,h.shares.toFixed(2),usd(h.value),pct(h.value/h.cost-1)]),['Cash','',usd(R.cash),'']]));
+  const all=[...R.pending,...R.fills.reverse()];
+  if(!all.length)$('log').append(el('p','No picks yet. The first one will appear here with its reasoning.','empty'));
+  for(const t of all){const d=el('div',null,'pick');d.append(el('h3',`${t.side==='buy'?'Buy':'Sell'} ${t.ticker}`+(t.value?`, ${usd(t.value)}`:'')));
+    d.append(el('p',`Decided ${day(t.decided)}. `+(t.price?`Filled ${day(t.date)} at ${usd(t.price,2)}.`:'Waiting for the next open.')+(t.gain!=null?` ${t.gain>=0?'Gained':'Lost'} ${usd(Math.abs(t.gain))}.`:''),'meta'),el('p',t.why));$('log').append(d)}
+}catch(e){console.error(e);$('status').textContent='The ledger could not be read, so these scores may be out of date.'}
+</script>
+</body>
+</html>
